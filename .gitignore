@@ -137,3 +137,6 @@ local-files/*.json
 
 # Keep the docs folder tracked
 !docs/**
+
+# Mensajes fallidos que escribe error_handler
+error_log.txt

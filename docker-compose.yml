@@ -11,12 +11,10 @@ services:
      - N8N_RUNNERS_ENABLED=true
      - N8N_GIT_NODE_DISABLE_BARE_REPOS=true
      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
-     - SHEET_NAME_PROG=Programming
-     - SHEET_NAME_MISC=Misc
-     - SHEET_NAME_DARK=Dark
+     # Los workflows leen los nombres de las hojas con $env
+     - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
     volumes:
       - ./local-files:/files
-      - ./database.sqlite:/home/node/.n8n/database.sqlite
       - n8n_data:/home/node/.n8n
       - ./workflows:/home/node/workflows
     depends_on:
@@ -57,7 +55,7 @@ services:
       - ./task-manager-service/notifier:/app
     environment:
       - RABBITMQ_URL=amqp://guest:guest@mq:5672/%2F
-      - WEBHOOK_URL=https://webhook.site/6affa107-8c08-4d45-99c8-b84d076b6784
+      - WEBHOOK_URL=${NOTIFIER_WEBHOOK_URL}
     depends_on:
       - mq
 
