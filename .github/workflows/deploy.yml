@@ -1,11 +1,8 @@
 name: Deploy n8n Workflow
 
+# Manual: necesita los secretos N8N_PROD_HOST y N8N_PROD_API_KEY
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'workflows/workflow.json'
+  workflow_dispatch:
 
 jobs:
   deploy:
