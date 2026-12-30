@@ -5,7 +5,7 @@ import time
 import requests
 
 def send_email_notification(task_data):
-    webhook_url = os.environ.get('WEBHOOK_URL', 'https://webhook.site/12345678-1234-1234-1234-123456789000')
+    webhook_url = os.environ.get('WEBHOOK_URL')
     
     email_payload = {
         'task_id': task_data.get('id'),
@@ -17,6 +17,7 @@ def send_email_notification(task_data):
     
     try:
         response = requests.post(webhook_url, json=email_payload, timeout=5)
+        response.raise_for_status()
         print(f" [✓] Email enviado para tarea ID={task_data.get('id')} (Status: {response.status_code})", flush=True)
     except requests.exceptions.RequestException as e:
         print(f" [✗] Error al enviar email para tarea ID={task_data.get('id')}: {str(e)}", flush=True)
@@ -40,7 +41,13 @@ def main():
     channel.queue_declare(queue='task_completed', durable=True, arguments=args)
 
     def callback_task_completed(ch, method, properties, body):
-        task_data = json.loads(body)
+        try:
+            task_data = json.loads(body)
+        except json.JSONDecodeError:
+            print(f" [!] Mensaje no es JSON válido: {body}", flush=True)
+            ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+            return
+
         print(f" [📧] Notificación recibida para tarea ID={task_data.get('id')}, Título='{task_data.get('title')}'", flush=True)
         send_email_notification(task_data)
         ch.basic_ack(delivery_tag=method.delivery_tag)
