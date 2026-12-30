@@ -1,222 +1,97 @@
-# ITSI — Task Manager Microservices
+# ITSI: automatización con n8n
 
-[![Docker Build](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/) [![Language](https://img.shields.io/badge/language-Python%203.9-green.svg)](https://www.python.org/)
+Workflows de [n8n](https://n8n.io) que automatizan un gestor de tareas: conectan APIs, PostgreSQL, RabbitMQ y Google Sheets, y clasifican las tareas con IA (Google Gemini).
 
-## Descripción profesional
+Proyecto académico de la asignatura ITSI, Máster en Ingeniería Informática, Universidad de Almería.
 
-Este repositorio es una práctica centrada en aprender y demostrar el uso de **n8n** como herramienta de orquestación e integración. Contiene un conjunto de microservicios (API Flask, RabbitMQ, PostgreSQL) preparados para integrarse desde workflows de n8n, varios ejemplos de workflows listos para importar y ejercicios prácticos que ilustran: creación/consumo de mensajes, orquestación con LLM (Google Gemini), interacción con bases de datos y manejo de errores.
+## Qué incluye
 
-**Propósito del proyecto:** facilitar el aprendizaje práctico de n8n mostrando cómo automatizar flujos entre servicios, cómo configurar credenciales y cómo versionar workflows en `workflows/`.
-
-## Tabla de contenidos
-
-- [Visión general](#visión-general)
-- [Arquitectura](#arquitectura)
-- [Requisitos](#requisitos)
-- [Inicio rápido (Docker Compose)](#inicio-rápido-docker-compose)
-- [Variables de entorno](#variables-de-entorno)
-- [Ejecución local (sin Docker)](#ejecución-local-sin-docker)
-- [API — referencia rápida](#api--referencia-rápida)
-- [Colas y DLX (dead-letter)](#colas-y-dlx-dead-letter)
-- [Depuración y troubleshooting](#depuración-y-troubleshooting)
-- [Contribución y contacto](#contribución-y-contacto)
-
-## Visión general
-
-Componentes principales:
-
-- **web**: API REST (Flask). Gestiona tareas (crear, listar, completar) y publica eventos en RabbitMQ.
-- **worker**: Procesa mensajes de `task_created` y valida el contenido.
-- **notifier**: Escucha `task_completed` y envía notificaciones via webhook.
-- **error_handler**: Procesa la cola de errores (`tasks_failed`) y los persiste en `error_log.txt`.
-- **n8n**: Herramienta de orquestación incluida en `docker-compose` (carpeta `workflows`).
-- **db** y **mq**: PostgreSQL y RabbitMQ como infra base.
+- **Clasificación con IA:** Gemini asigna la prioridad de cada tarea y las urgentes se avisan por correo.
+- **Mensajería asíncrona:** productores y consumidores de RabbitMQ hechos en n8n.
+- **API con webhook:** un workflow valida la petición, guarda la tarea en PostgreSQL y la publica en la cola.
+- **Gestión de errores:** los fallos de los workflows se registran en Google Sheets y se notifican por Gmail.
+- **Subflujos reutilizables:** validación de datos y orquestación según el tipo de tarea.
 
 ## Arquitectura
 
-- Publicador (API) → RabbitMQ (colas `task_created` / `task_completed`) → Consumidores (`worker`, `notifier`).
-- Mensajes no procesables o malformados se envían al exchange `dlx` y a la cola `tasks_failed`.
-
-## n8n — Orquestación visual
-
-**n8n** es una herramienta de automatización y orquestación visual incluida en este proyecto para facilitar integraciones y flujos de trabajo (workflows) entre servicios.
-
-Qué hace aquí:
-
-- Permite crear workflows que consumen o producen eventos (por ejemplo: recibir un webhook y llamar a la API `web` para crear tareas).
-- Facilita pruebas y prototipado sin necesidad de programar nuevos consumidores.
-
-Cómo está configurado (ver `docker-compose.yml`):
-
-- Imagen: `docker.n8n.io/n8nio/n8n:latest`.
-- Volúmenes montados:
-  - `./local-files:/files` — carpeta de archivos accesible desde n8n.
-  - `./database.sqlite:/home/node/.n8n/database.sqlite` — base de datos SQLite para persistencia de credenciales y workflows.
-  - `./workflows:/home/node/workflows` — carpeta para persistir/exportar workflows locales.
-- Variables de entorno útiles (definidas en `docker-compose.yml`): `N8N_RUNNERS_ENABLED`, `N8N_GIT_NODE_DISABLE_BARE_REPOS`, `N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS` y varias `SHEET_NAME_*` usadas por workflows de ejemplo.
-
-Acceso y uso básico:
-
-- UI: http://localhost:5678
-- Importar/Exportar workflows: desde la UI puedes importar .json exportados y también colocar archivos en `./workflows` para mantenerlos con control de versión.
-
-Ejemplo práctico rápido:
-
-1. En n8n crea un workflow con nodo **HTTP Request** (método POST) apuntando a `http://task-manager-web:5000/tasks` (si ejecutas en Docker) o `http://localhost:5001/tasks` (si pruebas localmente).
-2. Configura el body JSON con `{ "title": "Tarea desde n8n", "description": "...» }` y ejecuta el workflow.
-3. Verás la tarea creada en la API y el mensaje publicado en RabbitMQ.
-
-Persistencia y backups:
-
-- El fichero `database.sqlite` en la raíz mantiene credenciales y datos de n8n; respáldalo si quieres conservar workflows y credenciales.
-- Alternativamente, exporta workflows desde la UI y guárdalos en `workflows/`.
-
-Seguridad (importante):
-
-- Por defecto en este `docker-compose` no se habilita autenticación en n8n; **no** exponer el puerto 5678 en entornos públicos sin protegerlo (ej. `N8N_BASIC_AUTH_ACTIVE`, `N8N_BASIC_AUTH_USER`, `N8N_BASIC_AUTH_PASSWORD`, o usar un proxy con auth).
-
-Workflows incluidos (resumen) 🗂️
-
-En `workflows/` hay múltiples flujos n8n usados para prácticas y demos. A continuación un índice de los más relevantes, con su propósito y notas de uso:
-
-- `ZD3zNntna6R07naM.json` — **Webhook productor de tareas** (Practica 6: Ejercicio 3)
-
-  - Recibe POSTs (nodo `Webhook`), valida `title`, inserta la tarea en PostgreSQL y publica el mensaje en la cola `task_created` (nodo `RabbitMQ`). Útil como alternativa al endpoint `/tasks` del servicio `web`.
-  - Requiere credenciales de **Postgres** y **RabbitMQ** en n8n.
-
-- `deqnbAjKqlCU5qQy.json` — **Consumidor de `task_created`** (Practica 6)
-
-  - Nodo `RabbitMQ Trigger` escuchando `task_created`, procesa mensajes y enriquece datos.
-  - Requiere credenciales de **RabbitMQ**.
-
-- `8akUngiiJ5LZGxhz.json` — **Clasificador de prioridad con LLM (Google Gemini)** (Practica 7)
-
-  - Lee tareas desde Postgres, envía el JSON a Google Gemini para asignar `priority` y hace `upsert` en la tabla `task`. Si la prioridad es `ALTA`, envía una alerta por email (nodo `Gmail`).
-  - Requiere credenciales: **Google Gemini (via n8n LangChain node)**, **Postgres**, **Gmail**.
-
-- `Ph7rWTcOFLES84kd.json` — **Manejo de errores de workflows (Error Trigger)**
-
-  - Nodo `Error Trigger` que escribe fallos en Google Sheets y envía notificaciones por email.
-  - Requiere credenciales: **Google Sheets**, **Gmail**.
-
-- `xpK0ULioW5TQjpON.json` y similares — **Ingestores / Jobs programados**
-
-  - Ej.: peticiones HTTP periódicas (jokes, productos) y escritura en Google Sheets.
-  - Uso de variables de entorno en n8n: `SHEET_ID_CHISTES`, `SHEET_NAME_PROG`, `SHEET_NAME_MISC`, `SHEET_NAME_DARK`.
-
-- Sub-flujos y utilidades (ejemplos):
-  - `GWuduERWrPMTaDe6.json` — sub-flujo descargador de imágenes
-  - `ZY0gvOLS9fu7tvrT.json` — validador de producto (sub-flow)
-
-Notas importantes sobre workflows
-
-- Credenciales y permisos: Muchos workflows dependen de credenciales externas (RabbitMQ, PostgreSQL, Google Sheets, Gmail, Google Gemini). Configura estas credenciales desde la UI de n8n (todas las credenciales usadas están referenciadas en los JSON).
-- Persistencia: Los workflows pueden guardarse en `workflows/` (montado por `docker-compose`). También puedes importar/exportar JSON desde la UI para versionado.
-- Variables de entorno: Algunos workflows usan variables de entorno dentro de n8n (se muestran arriba). Añade estas variables a tu entorno de ejecución de n8n o configura `N8N_VARIABLES` si usas esa opción.
-- Seguridad: no subir credenciales en texto plano al repositorio; usa la UI de n8n o secretos en el entorno.
-
-## Requisitos
-
-- Docker (>= 20.10) y Docker Compose (o `docker compose` v2).
-- Opcional: Python 3.9+, `pip` y `virtualenv` para ejecución local.
-
-## Inicio rápido (Docker Compose)
-
-1. Clona el repo:
-
-```bash
-git clone <repo-url>
-cd itsi-2026
+```mermaid
+flowchart LR
+    n8n[n8n] <--> db[(PostgreSQL)]
+    n8n <--> mq{{RabbitMQ}}
+    n8n --> ext[Gemini, Gmail, Sheets]
+    web[web: API Flask] --> db
+    web --> mq
+    mq -- task_created --> worker
+    mq -- task_completed --> notifier
+    mq -- tasks_failed --> error_handler
 ```
 
-2. Arranca los servicios (construye imágenes si es necesario):
+Los mensajes que no se pueden procesar pasan a la cola `tasks_failed` mediante un *dead letter exchange*.
+
+## Puesta en marcha
+
+Necesitas Docker y Docker Compose.
 
 ```bash
+git clone https://github.com/aek676/itsi-2026.git
+cd itsi-2026
+cp .env.example .env
 docker compose up --build -d
 ```
 
-3. Verifica los servicios clave:
+| Servicio | URL |
+| --- | --- |
+| n8n | http://localhost:5678 |
+| API | http://localhost:5001/tasks |
+| RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
 
-- Web API: http://localhost:5001
-- RabbitMQ management: http://localhost:15672 (guest / guest)
-- PostgreSQL: escucha en el puerto del host 5433 → contenedor 5432
-- n8n: http://localhost:5678
-
-4. Logs y control
+Crea tu usuario en n8n e importa los workflows:
 
 ```bash
-docker compose logs -f task-manager-web
-docker compose logs -f task-manager-worker
-docker compose down
+docker compose exec n8n n8n import:workflow --separate --input=/home/node/workflows
 ```
 
-## Variables de entorno
+Las credenciales no se incluyen. Configura en n8n las que use cada workflow: PostgreSQL, RabbitMQ, Google Sheets, Gmail o Gemini.
 
-Las variables definidas en `docker-compose.yml` (valores por defecto):
+## Configuración
 
-- DATABASE_URL: `postgresql://user:password@db:5432/taskdb`
-- RABBITMQ_URL: `amqp://guest:guest@mq:5672/%2F`
-- WEBHOOK_URL: URL para recibir notificaciones del `notifier` (por defecto apuntado a webhook.site)
+Variables del archivo `.env`:
 
-Sugerencia: crea un archivo `.env.example` con estas variables y su valor por defecto. ¿Quieres que lo añada automáticamente? (puedo generarlo).
+| Variable | Uso |
+| --- | --- |
+| `NOTIFIER_WEBHOOK_URL` | URL que recibe el aviso al completar una tarea |
+| `SHEET_ID_CHISTES` | ID del documento de Google Sheets |
+| `SHEET_NAME_PROG`, `SHEET_NAME_MISC`, `SHEET_NAME_DARK` | Nombre de cada hoja |
 
-## Ejecución local (sin Docker)
+Los usuarios y contraseñas de `docker-compose.yml` son solo para desarrollo local.
 
-Requisitos locales: PostgreSQL y RabbitMQ accesibles desde tu máquina.
+## API
 
-Desde la carpeta del servicio (por ejemplo `task-manager-service/web`):
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `GET` | `/tasks` | Lista las tareas |
+| `POST` | `/tasks` | Crea una tarea (`title`, `description`, `priority`) |
+| `PUT` | `/tasks/<id>/complete` | Completa una tarea |
+| `POST` | `/tasks/test-malformed` | Envía un mensaje no válido para probar la cola de errores |
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-export DATABASE_URL='postgresql://user:password@localhost:5433/taskdb'
-export RABBITMQ_URL='amqp://guest:guest@localhost:5672/%2F'
-python app.py
-```
-
-Para `worker`, `notifier` y `error_handler` exporta `RABBITMQ_URL` y ejecuta `python worker.py` desde su carpeta correspondiente.
-
-## API — referencia rápida
-
-- GET /tasks
-
-  - Retorna todas las tareas.
-
-- POST /tasks
-
-  - Crea una tarea.
-  - Body (JSON): `{"title":"Mi tarea","description":"...","priority":"ALTA"}`
-  - `priority` admitido: `ALTA`, `MEDIA`, `BAJA` o `null`.
-
-- PUT /tasks/<id>/complete
-
-  - Marca como completada y publica evento `task_completed`.
-
-- POST /tasks/test-malformed
-  - Envía un mensaje malformado (útil para pruebas de DLX/error handling).
-
-Ejemplos (curl):
+`priority` admite `ALTA`, `MEDIA`, `BAJA` o `null`.
 
 ```bash
-curl -s -X POST http://localhost:5001/tasks \
+curl -X POST http://localhost:5001/tasks \
   -H "Content-Type: application/json" \
-  -d '{"title":"Probar","description":"Desc","priority":"ALTA"}'
-
-curl http://localhost:5001/tasks
-
-curl -X PUT http://localhost:5001/tasks/1/complete
-
-curl -X POST http://localhost:5001/tasks/test-malformed
+  -d '{"title": "Revisar copias de seguridad", "priority": "ALTA"}'
 ```
 
-## Colas y DLX (dead-letter)
+## Estructura
 
-- Las colas se declaran con `x-dead-letter-exchange: dlx`.
-- Mensajes malformados o rechazados (NACK sin requeue) terminan en `tasks_failed` para su inspección por `error_handler`.
+```
+workflows/              Workflows de n8n en JSON
+task-manager-service/   Microservicios en Python
+docs/                   Informes de las prácticas
+local-files/            Workflow de copia de seguridad en GitHub
+.github/workflows/      Ejemplo de despliegue de un workflow con GitHub Actions
+```
 
-## Depuración y troubleshooting
+## Créditos
 
-- Si los workers no se conectan a RabbitMQ, revisa `RABBITMQ_URL` y la disponibilidad del servicio; los workers reintentan la conexión.
-- Comprueba la interfaz de RabbitMQ en `http://localhost:15672` para inspeccionar colas y mensajes.
-- `web` crea las tablas con `db.create_all()` al iniciarse; verifica logs para errores de migración/credenciales.
+Los workflows de n8n y los informes son de [Anass El Jabiry](https://github.com/aek676). El código Python de `task-manager-service/` parte del material de la asignatura.
