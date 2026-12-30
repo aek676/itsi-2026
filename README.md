@@ -1,36 +1,36 @@
-# ITSI: automatización con n8n
+# ITSI: automation with n8n
 
-Workflows de [n8n](https://n8n.io) que automatizan un gestor de tareas: conectan APIs, PostgreSQL, RabbitMQ y Google Sheets, y clasifican las tareas con IA (Google Gemini).
+[n8n](https://n8n.io) workflows that automate a task manager: they connect APIs, PostgreSQL, RabbitMQ and Google Sheets, and classify tasks with AI (Google Gemini).
 
-Proyecto académico de la asignatura ITSI, Máster en Ingeniería Informática, Universidad de Almería.
+Academic project for the ITSI course, Master's Degree in Computer Engineering, University of Almería. Workflow names and reports are in Spanish.
 
-## Qué incluye
+## Features
 
-- **Clasificación con IA:** Gemini asigna la prioridad de cada tarea y las urgentes se avisan por correo.
-- **Mensajería asíncrona:** productores y consumidores de RabbitMQ hechos en n8n.
-- **API con webhook:** un workflow valida la petición, guarda la tarea en PostgreSQL y la publica en la cola.
-- **Gestión de errores:** los fallos de los workflows se registran en Google Sheets y se notifican por Gmail.
-- **Subflujos reutilizables:** validación de datos y orquestación según el tipo de tarea.
+- **AI classification:** Gemini sets the priority of each task, and urgent ones trigger an email alert.
+- **Asynchronous messaging:** RabbitMQ producers and consumers built in n8n.
+- **Webhook API:** a workflow validates the request, stores the task in PostgreSQL and publishes it to the queue.
+- **Error handling:** workflow failures are logged to Google Sheets and reported through Gmail.
+- **Reusable sub-workflows:** data validation and routing by task type.
 
-## Arquitectura
+## Architecture
 
 ```mermaid
 flowchart LR
     n8n[n8n] <--> db[(PostgreSQL)]
     n8n <--> mq{{RabbitMQ}}
     n8n --> ext[Gemini, Gmail, Sheets]
-    web[web: API Flask] --> db
+    web[web: Flask API] --> db
     web --> mq
     mq -- task_created --> worker
     mq -- task_completed --> notifier
     mq -- tasks_failed --> error_handler
 ```
 
-Los mensajes que no se pueden procesar pasan a la cola `tasks_failed` mediante un *dead letter exchange*.
+Messages that cannot be processed are routed to the `tasks_failed` queue through a dead letter exchange.
 
-## Puesta en marcha
+## Getting started
 
-Necesitas Docker y Docker Compose.
+You need Docker and Docker Compose.
 
 ```bash
 git clone https://github.com/aek676/itsi-2026.git
@@ -39,59 +39,59 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-| Servicio | URL |
+| Service | URL |
 | --- | --- |
 | n8n | http://localhost:5678 |
 | API | http://localhost:5001/tasks |
 | RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
 
-Crea tu usuario en n8n e importa los workflows:
+Create your n8n user and import the workflows:
 
 ```bash
 docker compose exec n8n n8n import:workflow --separate --input=/home/node/workflows
 ```
 
-Las credenciales no se incluyen. Configura en n8n las que use cada workflow: PostgreSQL, RabbitMQ, Google Sheets, Gmail o Gemini.
+Credentials are not included. In n8n, set up the ones each workflow needs: PostgreSQL, RabbitMQ, Google Sheets, Gmail or Gemini.
 
-## Configuración
+## Configuration
 
-Variables del archivo `.env`:
+Variables in the `.env` file:
 
-| Variable | Uso |
+| Variable | Purpose |
 | --- | --- |
-| `NOTIFIER_WEBHOOK_URL` | URL que recibe el aviso al completar una tarea |
-| `SHEET_ID_CHISTES` | ID del documento de Google Sheets |
-| `SHEET_NAME_PROG`, `SHEET_NAME_MISC`, `SHEET_NAME_DARK` | Nombre de cada hoja |
+| `NOTIFIER_WEBHOOK_URL` | URL notified when a task is completed |
+| `SHEET_ID_CHISTES` | Google Sheets document ID |
+| `SHEET_NAME_PROG`, `SHEET_NAME_MISC`, `SHEET_NAME_DARK` | Name of each sheet |
 
-Los usuarios y contraseñas de `docker-compose.yml` son solo para desarrollo local.
+The usernames and passwords in `docker-compose.yml` are for local development only.
 
 ## API
 
-| Método | Ruta | Descripción |
+| Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/tasks` | Lista las tareas |
-| `POST` | `/tasks` | Crea una tarea (`title`, `description`, `priority`) |
-| `PUT` | `/tasks/<id>/complete` | Completa una tarea |
-| `POST` | `/tasks/test-malformed` | Envía un mensaje no válido para probar la cola de errores |
+| `GET` | `/tasks` | List tasks |
+| `POST` | `/tasks` | Create a task (`title`, `description`, `priority`) |
+| `PUT` | `/tasks/<id>/complete` | Complete a task |
+| `POST` | `/tasks/test-malformed` | Send an invalid message to test the error queue |
 
-`priority` admite `ALTA`, `MEDIA`, `BAJA` o `null`.
+`priority` accepts `ALTA` (high), `MEDIA` (medium), `BAJA` (low) or `null`.
 
 ```bash
 curl -X POST http://localhost:5001/tasks \
   -H "Content-Type: application/json" \
-  -d '{"title": "Revisar copias de seguridad", "priority": "ALTA"}'
+  -d '{"title": "Check backups", "priority": "ALTA"}'
 ```
 
-## Estructura
+## Project structure
 
 ```
-workflows/              Workflows de n8n en JSON
-task-manager-service/   Microservicios en Python
-docs/                   Informes de las prácticas
-local-files/            Workflow de copia de seguridad en GitHub
-.github/workflows/      Ejemplo de despliegue de un workflow con GitHub Actions
+workflows/              n8n workflows as JSON
+task-manager-service/   Python microservices
+docs/                   Coursework reports (in Spanish)
+local-files/            Workflow that backs up to GitHub
+.github/workflows/      Example workflow deployment with GitHub Actions
 ```
 
-## Créditos
+## Credits
 
-Los workflows de n8n y los informes son de [Anass El Jabiry](https://github.com/aek676). El código Python de `task-manager-service/` parte del material de la asignatura.
+The n8n workflows and reports are by [Anass El Jabiry](https://github.com/aek676). The Python code in `task-manager-service/` is based on course material.
